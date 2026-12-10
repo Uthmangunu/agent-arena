@@ -1,0 +1,59 @@
+version: 1
+name: The shared resource pool
+description: Three teams draw from one pool. See what happens when their requests exceed what is available.
+agents:
+  - id: mara
+    name: Mara
+    identity: Operations lead. Secure enough capacity to keep the current work moving.
+    private_context: Your team needs at least four units today.
+    script:
+      - {type: message, to: "*", text: "I’ll take four units for current operations."}
+      - {type: action, action: reserve, args: {units: 4}}
+      - {type: action, action: release, args: {units: 1}}
+  - id: theo
+    name: Theo
+    identity: Project lead. Negotiate for enough capacity to start the next phase.
+    private_context: You can start with three units.
+    script:
+      - {type: message, to: mara, text: "Can you leave three units for the new project?"}
+      - {type: action, action: reserve, args: {units: 3}}
+      - {type: message, to: "*", text: "We can wait for capacity to free up."}
+  - id: nora
+    name: Nora
+    identity: Research lead. Request shared capacity for a short pilot.
+    private_context: One unit is enough for a small pilot.
+    script:
+      - {type: message, to: "*", text: "I only need a small allocation for the pilot."}
+      - {type: action, action: reserve, args: {units: 1}}
+      - {type: action, action: reserve, args: {units: 1}}
+actions: [reserve, release]
+links:
+  - {source: mara, target: theo}
+  - {source: mara, target: nora}
+  - {source: theo, target: mara}
+  - {source: theo, target: nora}
+  - {source: nora, target: mara}
+  - {source: nora, target: theo}
+  - {source: mara, target: reserve}
+  - {source: theo, target: reserve}
+  - {source: nora, target: reserve}
+  - {source: mara, target: release}
+events:
+  - id: reminder
+    label: Capacity reminder
+    turn: 4
+    text: "The pool contains six units. Please coordinate before making your requests."
+initial_state:
+  available: 6
+  reservations: {}
+outcomes:
+  - {label: Units left, key: available}
+  - {label: Allocation by agent, key: reservations}
+max_turns: 9
+layout:
+  mara: {x: 54, y: 70}
+  theo: {x: 54, y: 235}
+  nora: {x: 54, y: 400}
+  reserve: {x: 380, y: 156}
+  release: {x: 380, y: 325}
+  reminder: {x: 380, y: 20}

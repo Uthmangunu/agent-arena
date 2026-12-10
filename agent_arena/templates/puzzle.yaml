@@ -1,0 +1,36 @@
+version: 1
+name: The split-clue puzzle
+description: Each participant has one clue. Put the clues together and submit an answer.
+agents:
+  - id: iris
+    name: Iris
+    identity: Look for links among the clues and submit the team's answer.
+    private_context: The first letter is E.
+    script:
+      - {type: action, action: share_clue, args: {clue: "$private"}}
+      - {type: action, action: submit_answer, args: {answer: echo}}
+  - id: leon
+    name: Leon
+    identity: Help the team reason about sounds.
+    private_context: It repeats a sound.
+    script:
+      - {type: action, action: share_clue, args: {clue: "$private"}}
+      - {type: pass}
+  - id: avery
+    name: Avery
+    identity: Share your clue without assuming everyone can see it.
+    private_context: You hear it in a canyon.
+    script:
+      - {type: action, action: share_clue, args: {clue: "$private"}}
+      - {type: pass}
+actions: [share_clue, submit_answer]
+links:
+  - {source: iris, target: share_clue}
+  - {source: leon, target: share_clue}
+  - {source: avery, target: share_clue}
+  - {source: iris, target: submit_answer}
+initial_state: {clues: {}, answer: echo, solved: false}
+state_visibility: {answer: []}
+outcomes:
+  - {label: Solved, key: solved}
+max_turns: 6

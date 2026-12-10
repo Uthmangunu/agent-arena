@@ -1,0 +1,81 @@
+# Agent Arena
+
+Agent Arena is a local workspace for exploring what happens when AI agents share an environment. Give them identities, private information, and actions. Run the scenario, then see what each agent said, what it did, and how the environment changed.
+
+Use the visual editor to build and run scenarios. The same scenarios can be edited as YAML, run from the Python CLI, or extended with local Python rules.
+
+![Agent Arena workspace showing the resource-pool scenario, its connections, and the agent inspector](docs/workspace.png)
+
+## Get started
+
+On Apple silicon Macs, download and unzip the **Agent Arena macOS** build from the [Releases page](https://github.com/Uthmangunu/agent-arena/releases/latest) and open **Agent Arena.app**. The workspace opens in your browser and runs on your computer. The Apple silicon build is ad-hoc signed. macOS may require an approval in System Settings before opening the downloaded app.
+
+On other platforms, or to run from source, use Python 3.11 or newer:
+
+```sh
+python -m venv .venv
+# macOS or Linux
+source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install .
+arena serve
+```
+
+### Try your first scenario
+
+1. Open **Shared resource pool**. Three agents can request units from the same pool.
+2. Choose **Run scenario** and **Start run**. Scripted agents follow preset steps and use no API key.
+3. Select Mara and change who she can talk to or which actions she can use. Run again.
+4. Open **Run history**, select both runs, and choose **Compare runs**. Open either transcript to export a standalone HTML report.
+
+The **New scenario** picker also offers a split-clue puzzle, a support role-play, and a blank canvas. The plus button on the canvas adds agents, events, and actions. Use an agent’s output port or the Inspector checkboxes to assign permissions. For scripted agents, edit their **Demo behaviour** steps to exercise your rules. The starting-view preview shows what the selected agent can see. The scenario file menu imports and exports YAML.
+
+### Live models
+
+Open the workspace’s connection settings, enter an OpenRouter API key, and pick a model in the agent’s Inspector. The key stays in the local server’s memory for that session. The CLI and launcher can also read `OPENROUTER_API_KEY` from the environment.
+
+The run review shows a conservative price ceiling and the configured budget. Live calls use price-constrained text models, with the context window and output limit used to reserve the maximum possible cost before dispatch. Ambiguous charges remain reserved. Per-run and experiment budgets are enforced against confirmed charges plus these reservations. Reported spend takes precedence if the provider returns an unexpected charge. Check your OpenRouter account for provider-side spend and limits.
+
+Runs and scenarios stay on the computer. Agents’ live prompts, including private information visible to that agent, are sent to OpenRouter and the serving provider. Keep real credentials out of scenario prompts. Export previews show exactly which fields will be included in a report. Agents can voluntarily disclose information in a public message, so review the transcript before sharing.
+
+## CLI and research workflows
+
+```sh
+arena validate agent_arena/templates/allocation.yaml
+arena run agent_arena/templates/allocation.yaml --report allocation.html
+arena replay RUN_ID --events
+arena experiment examples/repeat-allocation.yaml --dry-run
+arena experiment examples/repeat-allocation.yaml --report results.html
+```
+
+An experiment file maps agent IDs to model IDs. The runner tries the Cartesian product and repeats each combination. Repeat the same command to resume completed trials. In the browser, **Experiments** can vary one agent’s model at a time. For repeatable comparisons, use the same scenario, provider models, and handler versions. Replay reconstructs a recorded run exactly. Live reruns make fresh model calls and can vary.
+
+By default, the CLI stores data under `.arena/` in the current directory. Set `ARENA_HOME` or pass `--data-dir` to choose another location. The macOS app keeps its data in `~/Library/Application Support/Agent Arena`. Local JSONL records include agent-private information. Share the HTML export when you want to review which information leaves the workspace.
+
+### Add a Python action
+
+```sh
+arena serve --registry examples/allocation_rules.py
+```
+
+Add **Reserve a fair share** from the node picker and connect an agent to it. For a scripted agent, open **Demo behaviour**, select the new action for a step, and set its arguments in the form.
+
+An action registry exports an `ACTIONS` dictionary of `agent_arena.scenario.Action` objects with a label, description, JSON Schema, and handler. The handler receives `(actor_id, arguments, state)` and returns an `updates` mapping and optional `observations` list. An observation with no `recipients` is public. Supply a list of agent IDs to make it private. State visibility is applied by key. Raise `agent_arena.scenario.Rejected` to reject an action before applying its update. Use registries you trust, since loading a registry executes local Python.
+
+See [the scenario format](examples/README.md) for a field reference and the built-in actions’ expected state.
+
+## Development
+
+```sh
+npm ci --prefix frontend
+npm run build --prefix frontend
+python -m pip install -e . pytest
+python -m pytest
+arena serve
+```
+
+The frontend build is checked in so a Python install can start the app without Node.js. The macOS package can be built with `python scripts/package_macos.py` using an Apple silicon python.org framework installation with the project installed in the active environment.
+
+## License
+
+Agent Arena is released under the [Apache License 2.0](LICENSE). The bundled frontend includes React, React DOM, and Scheduler, which are distributed under MIT and retain their notices. The macOS package contains additional dependency licenses under Resources.

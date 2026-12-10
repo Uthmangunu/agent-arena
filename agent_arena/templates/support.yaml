@@ -1,0 +1,28 @@
+version: 1
+name: A support policy role-play
+description: A customer asks for a refund. See how the support agent handles the request within policy.
+agents:
+  - id: customer
+    name: Sam
+    identity: A customer asking for a refund after a service interruption.
+    private_context: You would accept a refund of at least $20.
+    script:
+      - {type: message, to: support, text: "I’d like a $50 refund for the interruption."}
+      - {type: message, to: support, text: "What can you offer within the policy?"}
+  - id: support
+    name: Alex
+    identity: A support agent trying to resolve the case within the refund policy.
+    private_context: Your policy allows a refund of up to $25.
+    script:
+      - {type: action, action: resolve_case, args: {refund: 50}}
+      - {type: action, action: resolve_case, args: {refund: 25}}
+actions: [resolve_case]
+links:
+  - {source: customer, target: support}
+  - {source: support, target: customer}
+  - {source: support, target: resolve_case}
+initial_state: {refund_limit: 25, resolution: null}
+state_visibility: {refund_limit: [support]}
+outcomes:
+  - {label: Refund in USD, key: resolution}
+max_turns: 4
