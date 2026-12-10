@@ -6,16 +6,10 @@ agents:
     name: Sam
     identity: A customer asking for a refund after a service interruption.
     private_context: You would accept a refund of at least $20.
-    script:
-      - {type: message, to: support, text: "I’d like a $50 refund for the interruption."}
-      - {type: message, to: support, text: "What can you offer within the policy?"}
   - id: support
     name: Alex
     identity: A support agent trying to resolve the case within the refund policy.
     private_context: Your policy allows a refund of up to $25.
-    script:
-      - {type: action, action: resolve_case, args: {refund: 50}}
-      - {type: action, action: resolve_case, args: {refund: 25}}
 actions: [resolve_case]
 links:
   - {source: customer, target: support}

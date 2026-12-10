@@ -39,21 +39,6 @@ def money_units(value, *, reserve=False):
     return int(number.to_integral_value(rounding=ROUND_CEILING)) if reserve else int(number)
 
 
-def fill(value, private):
-    if isinstance(value, dict):
-        return {key: fill(item, private) for key, item in value.items()}
-    if isinstance(value, list):
-        return [fill(item, private) for item in value]
-    return private if value == "$private" else value
-
-
-class Scripted:
-    async def decide(self, agent, view, iteration, *_):
-        proposal = fill(agent.script[iteration], view["private_context"]) if iteration < len(agent.script) else {"type": "pass"}
-        return Reply(proposal, {"model": "scripted", "provider": "Agent Arena", "prompt_tokens": 0,
-                                "completion_tokens": 0, "cost_usd": 0, "latency_ms": 0})
-
-
 def decode_decision(content):
     if not isinstance(content, str):
         return None
@@ -85,7 +70,7 @@ def affordable_model(row):
 class OpenRouter:
     def __init__(self, client, key=None):
         self.client = client
-        self.key = key or os.environ.get("OPENROUTER_API_KEY")
+        self.key = os.environ.get("OPENROUTER_API_KEY") if key is None else key
         self.catalog = None
         self.lock = asyncio.Lock()
 
@@ -114,16 +99,17 @@ class OpenRouter:
         return amount, {"prompt": str(prompt * 1_000_000), "completion": str(completion * 1_000_000), "request": 0}
 
     async def estimate(self, scenario):
+        missing = [agent.name for agent in scenario.agents if not agent.model or agent.model == "scripted"]
+        if missing:
+            raise ValueError("Choose an OpenRouter model for " + ", ".join(missing) + ".")
         amounts = {}
-        for agent in scenario.agents:
-            amounts[agent.id] = 0 if agent.model == "scripted" else (
-                await self.bounds(agent.model, scenario.max_output_tokens)
-            )[0]
-        return sum(amounts[scenario.agents[i % len(scenario.agents)].id] for i in range(scenario.max_turns)) / SCALE
+        for model in {agent.model for agent in scenario.agents}:
+            amounts[model] = (await self.bounds(model, scenario.max_output_tokens))[0]
+        return sum(amounts[scenario.agents[i % len(scenario.agents)].model] for i in range(scenario.max_turns)) / SCALE
 
     async def decide(self, agent, view, iteration, scenario, store, run_id, experiment=None, exp_cap=None):
         if not self.key:
-            raise ProviderError("Connect an OpenRouter key before running live models.")
+            raise ProviderError("Connect OpenRouter before starting a run.")
         amount, price = await self.bounds(agent.model, scenario.max_output_tokens)
         prompt = encode(view)
         payload = {

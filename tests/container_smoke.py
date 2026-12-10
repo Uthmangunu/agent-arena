@@ -1,4 +1,4 @@
-"""Check the user-facing Docker workflow against a running workspace."""
+"""Check the browser workspace and a saved template across Docker restarts."""
 
 import json
 import os
@@ -15,24 +15,17 @@ def get(path, body=None):
         return response.read().decode()
 
 
-def verify_run(run_id):
-    events = json.loads(get(f"/api/runs/{run_id}"))
-    assert events[0]["type"] == "start", events
-    assert events[-1]["type"] == "outcome" and events[-1]["completed"], events
-    assert events[-1]["state"]["solved"] is True, events[-1]
-
-
 def main():
     if len(sys.argv) == 2:
-        verify_run(sys.argv[1])
+        restored = json.loads(get(f"/api/scenarios/{sys.argv[1]}"))
+        assert restored["name"] == "Container persistence test"
+        assert restored["agents"][0]["model"] is None
         return
     assert "Agent Arena" in get("/")
-    assert "Observation room" in get("/assets/arena.js")
+    assert "Connect OpenRouter" in get("/assets/arena.js")
     scenario = json.loads(get("/api/templates/puzzle"))
-    run_id = json.loads(get("/api/runs", scenario))["id"]
-    assert "event: complete" in get(f"/api/runs/{run_id}/stream")
-    verify_run(run_id)
-    print(run_id)
+    scenario["name"] = "Container persistence test"
+    print(json.loads(get("/api/scenarios", {"scenario": scenario}))["id"])
 
 
 if __name__ == "__main__":

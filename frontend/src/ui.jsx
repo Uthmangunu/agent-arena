@@ -1,4 +1,4 @@
-import {cloneElement, isValidElement, useEffect, useId, useRef, useState} from 'react';
+import {cloneElement, isValidElement, useEffect, useId, useRef} from 'react';
 
 const paths = {
   arena: 'M3 8 12 3l9 5v8l-9 5-9-5V8Zm0 0 9 5 9-5m-9 5v8M7.5 5.5l9 5',
@@ -57,24 +57,6 @@ export function Field({label, hint, children}) {
   }) : children;
   return <label className="field" htmlFor={id}><span id={id + '-label'}>{label}</span>{control}
     {hint && <small id={id + '-hint'}>{hint}</small>}</label>;
-}
-
-export function JsonInput({value, onChange, label, rows = 3}) {
-  const formatted = JSON.stringify(value ?? {}, null, 2);
-  const [text, setText] = useState(formatted);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    setText(formatted);
-    setError('');
-  }, [formatted]);
-  return <Field label={label} hint={error}>
-    <textarea className="mono" rows={rows} value={text} aria-invalid={!!error} onChange={event => {
-      const next = event.target.value;
-      setText(next);
-      try { onChange(JSON.parse(next)); setError(''); }
-      catch { setError('Enter valid JSON. The last valid value is still in use.'); }
-    }}/>
-  </Field>;
 }
 
 const humanKey = key => key.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());

@@ -2,7 +2,7 @@
 
 Agent Arena is a local workspace for exploring what happens when AI agents share an environment. Give them identities, private information, and actions. Run the scenario, then see what each agent said, what it did, and how the environment changed.
 
-Build in the visual editor, then watch pixel-art agents converse in the observation room. Use Wiring to set who can talk to whom and which environment actions each agent can use. The same scenarios can be edited as YAML, run from the Python CLI, or extended with local Python rules.
+Design the scenario on a node map. In playback, the same map highlights the path of each message and shows pixel-art portraits on the sending and receiving nodes. The same scenarios can be edited as YAML, run from the Python CLI, or extended with local Python rules.
 
 ## Get started
 
@@ -16,7 +16,7 @@ cd agent-arena
 docker compose up --build -d --wait
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The three starter scenarios run without an API key.
+Open [http://localhost:3000](http://localhost:3000). You can edit all three starter templates before connecting OpenRouter.
 
 Docker stores saved scenarios and run history in the `arena-data` volume. Use `docker compose down` to stop the workspace and `docker compose up -d --wait` to start it again with the same data. If port 3000 is busy, set `ARENA_PORT=3001` in a local `.env` file and open port 3001 instead. The default binding is for use from your own computer.
 
@@ -34,20 +34,20 @@ arena serve --port 3000
 ### Try your first scenario
 
 1. Open **Shared resource pool**. Three agents can request units from the same pool.
-2. Choose **Run scenario** and **Start run**. Scripted agents follow preset steps and use no API key.
-3. Select Mara and change who she can talk to or which actions she can use. Run again.
-4. In the room, use playback to inspect a message or environment change. Click a transcript entry’s room icon to jump to that event.
-5. Open **Run history**, select both runs, and choose **Compare runs**. Open either transcript to export a standalone HTML report.
+2. Choose **Connect OpenRouter**. Sign in and approve the connection on OpenRouter, then return to Agent Arena.
+3. Choose models, review the estimated cost, and start the run.
+4. In **Playback**, step through messages on the graph or jump to a message from the timeline.
+5. Open **Run history** to compare two runs or export a standalone HTML report.
 
-The **New scenario** picker also offers a split-clue puzzle, a support role-play, and a blank canvas. In **Wiring**, the plus button adds agents, events, and actions. Agents are also selectable from the room. Use an agent’s output port or the Inspector checkboxes to assign permissions. For scripted agents, edit their **Demo behaviour** steps to exercise your rules. The starting-view preview shows what the selected agent can see. The scenario file menu imports and exports YAML.
+The **New scenario** picker also offers a split-clue puzzle, a support role-play, and a blank canvas. In **Design**, use **Add node** to create agents, events, and actions. Use an agent’s output port or the Inspector checkboxes to assign permissions. The starting-view preview shows what the selected agent can see. The scenario file menu imports and exports YAML.
 
-![Agent Arena observation room with three pixel-art agents and the scenario inspector](docs/workspace.png)
+![Agent Arena node canvas and scenario inspector](docs/workspace.png)
 
-[See the room during playback.](docs/playback.png)
+[See conversation playback on the graph.](docs/playback.png)
 
 ### Live models
 
-Open the workspace’s connection settings, enter an OpenRouter API key, and pick a model in the agent’s Inspector. The key stays in the local server’s memory for that session. You can also set `OPENROUTER_API_KEY` in the environment or in a local `.env` file for Docker Compose.
+The browser uses [OpenRouter OAuth with PKCE](https://openrouter.ai/docs/guides/overview/auth/oauth) and keeps the credential in the local server’s memory for that session. The OpenRouter menu also offers API-key entry. Use `OPENROUTER_API_KEY` in the environment for the CLI, or in a local `.env` file for Docker Compose. Choose actual model IDs before running a scenario from the CLI. Existing scenarios saved with the previous preset model open with that model unassigned.
 
 The run review shows a conservative price ceiling and the configured budget. Live calls use price-constrained text models, with the context window and output limit used to reserve the maximum possible cost before dispatch. Ambiguous charges remain reserved. Per-run and experiment budgets are enforced against confirmed charges plus these reservations. Reported spend takes precedence if the provider returns an unexpected charge. Check your OpenRouter account for provider-side spend and limits.
 
@@ -57,7 +57,7 @@ Runs and scenarios stay on the computer. Agents’ live prompts, including priva
 
 ```sh
 arena validate agent_arena/templates/allocation.yaml
-arena run agent_arena/templates/allocation.yaml --report allocation.html
+arena run my-scenario.yaml --report allocation.html
 arena replay RUN_ID --events
 arena experiment examples/repeat-allocation.yaml --dry-run
 arena experiment examples/repeat-allocation.yaml --report results.html
@@ -73,7 +73,7 @@ By default, the CLI stores data under `.arena/` in the current directory. Set `A
 arena serve --registry examples/allocation_rules.py
 ```
 
-Add **Reserve a fair share** from the node picker and connect an agent to it. For a scripted agent, open **Demo behaviour**, select the new action for a step, and set its arguments in the form.
+Add **Reserve a fair share** from the node picker and connect an agent to it. Describe when the agent should use the new action in its identity.
 
 An action registry exports an `ACTIONS` dictionary of `agent_arena.scenario.Action` objects with a label, description, JSON Schema, and handler. The handler receives `(actor_id, arguments, state)` and returns an `updates` mapping and optional `observations` list. An observation with no `recipients` is public. Supply a list of agent IDs to make it private. State visibility is applied by key. Raise `agent_arena.scenario.Rejected` to reject an action before applying its update. Use registries you trust, since loading a registry executes local Python.
 

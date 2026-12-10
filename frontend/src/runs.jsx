@@ -30,11 +30,11 @@ export function Timeline({run, events, running, filter, clearFilter, playbackSeq
     <label className="checkline"><input type="checkbox" checked={all} onChange={event => setAll(event.target.checked)}/> Show model usage and passes</label>
     <div className="timeline">{items.map(event => {
       const typeLabel = {injection: 'Scheduled event', rejected: 'Rejected', observation: 'Environment', error: 'Stopped', action: 'Action', turn: 'Model turn', pass: 'Pass', message: 'Message'}[event.type];
-      return <article key={event.seq} className={`event ${event.type} ${playbackSeq === event.seq ? 'in-room' : ''}`}>
+      return <article key={event.seq} className={`event ${event.type} ${playbackSeq === event.seq ? 'playback-current' : ''}`}>
         <span className="event-dot"><Icon name={{message: 'message', action: 'bolt', injection: 'clock', rejected: 'info', error: 'info', turn: 'agent', observation: 'target', pass: 'minus'}[event.type]} size={13}/></span>
         <div className="event-content"><div className="event-heading"><strong>{names[event.actor] || event.actor}</strong><span>Turn {event.turn}</span>
-          {!['turn', 'pass'].includes(event.type) && <Button variant="icon" icon="room" title="Show in room"
-            aria-label={`Show turn ${event.turn} ${typeLabel.toLowerCase()} in room`} onClick={() => showFrame(event.seq)}/>}</div>
+          {!['turn', 'pass'].includes(event.type) && <Button variant="icon" icon="room" title="Show in playback"
+            aria-label={`Show turn ${event.turn} ${typeLabel.toLowerCase()} in playback`} onClick={() => showFrame(event.seq)}/>}</div>
           <div className="event-type">{typeLabel}{Array.isArray(event.recipients) && <span> · Private to {event.recipients.map(id => names[id] || id).join(', ') || 'no agents'}</span>}</div>
           {event.text && <p>{event.text}</p>}
           {event.updates && <Readout values={event.updates} labels={names}/>}
@@ -125,7 +125,7 @@ export function RunLibrary({initialSelection, open, share}) {
 
 export function Experiments({scenario, models, openRun}) {
   const [agent, setAgent] = useState(scenario.agents[0].id);
-  const [selected, setSelected] = useState(['scripted']);
+  const [selected, setSelected] = useState([]);
   const [name, setName] = useState(`${scenario.name} — comparison`);
   const [repeats, setRepeats] = useState(3);
   const [budget, setBudget] = useState(1);
@@ -168,7 +168,7 @@ export function Experiments({scenario, models, openRun}) {
       else {setResult(null); setJob(response.id);}
     } catch (err) {setError(err.message); setBusy(false);}
   }
-  const options = [{id: 'scripted', name: 'Scripted demo'}, ...models];
+  const options = models;
   return <div className="content-page">
     <div className="page-heading"><div><h1>Experiments</h1><p>Repeat the current scenario while changing an agent’s model.</p></div></div>
     {error && <p role="alert" className="error">{error}</p>}

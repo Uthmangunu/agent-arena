@@ -5,7 +5,7 @@ from hashlib import sha256
 
 from jsonschema import Draft202012Validator
 
-from .providers import ProviderError, Scripted, money_units
+from .providers import ProviderError, money_units
 from .scenario import Rejected, model_dict, verify
 from .store import BudgetLimit, Log, encode
 
@@ -57,10 +57,10 @@ def action_result(action, actor, args, state, agent_ids):
 async def run_scenario(scenario, actions, store, run_id, router=None, experiment=None, exp_cap=None):
     verify(scenario, actions)
     snapshot = model_dict(scenario)
-    snapshot.pop("layout")
+    layout = snapshot.pop("layout")
     state = deepcopy(scenario.initial_state)
     log = Log(store.events_path(run_id))
-    log.write("start", scenario=snapshot, fingerprints={key: actions[key].fingerprint for key in scenario.actions})
+    log.write("start", scenario=snapshot, layout=layout, fingerprints={key: actions[key].fingerprint for key in scenario.actions})
     store.set_status(run_id, "running")
     history = []
     agent_ids = {agent.id for agent in scenario.agents}
@@ -69,7 +69,6 @@ async def run_scenario(scenario, actions, store, run_id, router=None, experiment
     rejected = 0
     finished_turn = 0
     stop = "Turn limit reached"
-    scripted = Scripted()
 
     def publish(kind, turn, actor, content, recipients=None):
         row = log.write(kind, turn=turn, actor=actor, text=content, recipients=recipients)
@@ -87,10 +86,9 @@ async def run_scenario(scenario, actions, store, run_id, router=None, experiment
         ]
         view["turn"] = turn
         try:
-            provider = scripted if agent.model == "scripted" else router
-            if provider is None:
+            if router is None:
                 raise ProviderError("This scenario needs an OpenRouter connection.")
-            reply = await provider.decide(agent, view, (turn - 1) // len(scenario.agents),
+            reply = await router.decide(agent, view, (turn - 1) // len(scenario.agents),
                                           scenario, store, run_id, experiment, exp_cap)
         except (BudgetLimit, ProviderError) as exc:
             stop = str(exc)

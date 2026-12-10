@@ -5,8 +5,7 @@ The editor and CLI use the same version 1 YAML format. Start by exporting a scen
 | Field | Meaning |
 | --- | --- |
 | `name`, `description` | Scenario title and the environment description all agents see. |
-| `agents` | Ordered agent definitions. Give each a unique `id`, a display `name`, an `identity`, optional `private_context`, and a `model`. Use `scripted` or an OpenRouter model ID. |
-| `agents[].script` | Scripted decisions such as `{type: message, to: sam, text: Hello}`, `{type: action, action: reserve, args: {units: 1}}`, or `{type: pass}`. The literal value `$private` resolves to that agent’s private information. |
+| `agents` | Ordered agent definitions. Give each a unique `id`, a display `name`, an `identity`, optional `private_context`, and a `model`. Set `model` to an OpenRouter model ID before running the scenario. |
 | `actions` | Action IDs to add to the environment. List built-in actions or IDs from the local Python registry. |
 | `links` | Directed permissions. A link from an agent to another agent permits messages. A link from an agent to an action permits that action. An agent can use `to: "*"` if it can message every other agent. |
 | `initial_state` | Starting state as a mapping of keys to JSON-compatible values. |

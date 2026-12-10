@@ -1,72 +1,25 @@
 import {useEffect, useState} from 'react';
-import {api, Button, Field, Icon, JsonInput, Modal, money} from './ui';
+import {api, Button, Field, Icon, Modal, money} from './ui';
 
-const setAt = (list, index, data) => list.map((item, i) => i === index ? data : item);
-
-function Arguments({schema, values, update}) {
-  const properties = schema?.properties;
-  if (schema?.type !== 'object' || !properties || Object.values(properties).some(item => !['string', 'number', 'integer', 'boolean'].includes(item.type))) {
-    return <JsonInput label="Action arguments" value={values} onChange={update}/>;
-  }
-  return Object.entries(properties).map(([key, property]) => {
-    const value = values[key];
-    const change = next => update({...values, [key]: next});
-    const label = property.title || key.replaceAll('_', ' ');
-    if (property.type === 'boolean') return <label className="checkline" key={key}><input type="checkbox" checked={!!value} onChange={event => change(event.target.checked)}/>{label}</label>;
-    return <Field label={label} key={key} hint={property.description}>
-      {property.enum ? <select value={value ?? ''} onChange={event => change(property.type === 'string' ? event.target.value : Number(event.target.value))}>
-        <option value="" disabled>Choose a value</option>{property.enum.map(item => <option key={item}>{item}</option>)}
-      </select> : <input value={value ?? ''} type={property.type === 'string' ? 'text' : 'number'} min={property.minimum} max={property.maximum}
-        onChange={event => change(property.type === 'string' || event.target.value === '' ? event.target.value : Number(event.target.value))}/>}
-    </Field>;
-  });
-}
-
-function Script({agent, scenario, actions, change}) {
-  const connected = new Set(scenario.links.filter(link => link.source === agent.id).map(link => link.target));
-  const recipients = scenario.agents.filter(peer => peer.id !== agent.id);
-  const update = (i, patch) => change({script: setAt(agent.script, i, {...agent.script[i], ...patch})});
-  return <details className="editor-details">
-    <summary>Demo behaviour <span className="muted">{agent.script.length} steps</span></summary>
-    <p className="help">Scripted agents follow these steps in order. Live models use the identity, private information, and visible events above.</p>
-    {agent.script.map((step, index) => <div className="step-editor" key={index}>
-      <div className="step-title"><strong>Step {index + 1}</strong><Button icon="trash" variant="icon" aria-label={`Remove step ${index + 1}`} onClick={() => change({script: agent.script.filter((_, i) => i !== index)})}/></div>
-      <Field label="Decision"><select value={step.type || 'pass'} onChange={event => change({script: setAt(agent.script, index, {type: event.target.value})})}>
-        <option value="message">Send a message</option><option value="action">Use an action</option><option value="pass">Pass</option>
-      </select></Field>
-      {step.type === 'message' && <>
-        <Field label="Recipient"><select value={step.to || ''} onChange={event => update(index, {to: event.target.value})}>
-          <option value="">Choose a recipient</option><option value="*" disabled={!recipients.length || !recipients.every(peer => connected.has(peer.id))}>All agents</option>
-          {recipients.map(peer => <option key={peer.id} value={peer.id} disabled={!connected.has(peer.id)}>{peer.name}</option>)}
-        </select></Field>
-        <Field label="Message"><textarea rows={2} value={step.text || ''} onChange={event => update(index, {text: event.target.value})}/></Field>
-      </>}
-      {step.type === 'action' && <>
-        <Field label="Action"><select value={step.action || ''} onChange={event => update(index, {action: event.target.value, args: {}})}>
-          <option value="">Choose an action</option>{scenario.actions.map(id => <option value={id} key={id} disabled={!connected.has(id)}>{actions[id]?.label || id}</option>)}
-        </select></Field>
-        {step.action && <Arguments schema={actions[step.action]?.schema} values={step.args || {}} update={args => update(index, {args})}/>}
-      </>}
-    </div>)}
-    <Button icon="plus" className="full" onClick={() => change({script: [...agent.script, {type: 'pass'}]})}>Add demo step</Button>
-  </details>;
-}
-
-function ModelPicker({agent, models, connected, connect, change}) {
+export function ModelField({models, value, onChange, label = 'Model'}) {
   const [search, setSearch] = useState('');
-  const current = models.find(model => model.id === agent.model);
+  const current = models.find(model => model.id === value);
   const query = search.trim().toLowerCase();
-  const results = models.filter(model => model.id === agent.model ||
+  const results = models.filter(model => model.id === value ||
     !query || `${model.name} ${model.id}`.toLowerCase().includes(query)).slice(0, 100);
-  return <>
-    {models.length > 0 && <Field label="Find a model"><input type="search" placeholder="Search by name" value={search} onChange={event => setSearch(event.target.value)}/></Field>}
-    <Field label="Model"><select value={agent.model} onChange={event => change({model: event.target.value})}>
-      <option value="scripted">Scripted demo</option>
-      {agent.model !== 'scripted' && !results.some(model => model.id === agent.model) && <option value={agent.model}>{current?.name || agent.model}</option>}
-      {results.map(model => <option value={model.id} key={model.id}>{model.name}</option>)}
-    </select></Field>
-    <Button icon="settings" className="full" onClick={connect}>{connected ? 'Model connection' : 'Connect OpenRouter'}</Button>
-  </>;
+  return <div className="model-fields">
+    {models.length > 0 && <Field label="Find a model">
+      <input type="search" placeholder="Search model names" value={search} onChange={event => setSearch(event.target.value)}/>
+    </Field>}
+    <Field label={label}>
+      <select value={value || ''} onChange={event => onChange(event.target.value || null)} disabled={!models.length && !value}>
+        <option value="">{models.length ? 'Select a model' : 'Waiting for models'}</option>
+        {value && !results.some(model => model.id === value) && <option value={value}>{current?.name || value}</option>}
+        {results.map(model => <option value={model.id} key={model.id}>{model.name}</option>)}
+      </select>
+    </Field>
+    {query && !results.some(model => model.id !== value) && <p className="help">No other matching models.</p>}
+  </div>;
 }
 
 export function Inspector({scenario, selected, actions, models, connected, onConnect, change, toggleLink, remove}) {
@@ -91,7 +44,9 @@ export function Inspector({scenario, selected, actions, models, connected, onCon
     return <div className="inspector-content" key={selected}>
       <div className="inspector-title"><span className="feature-icon violet"><Icon name="agent"/></span><div><p>Agent</p><h2>{agent.name || 'Unnamed agent'}</h2></div></div>
       <Field label="Name" hint={!agent.name.trim() ? "Enter an agent name." : null}><input aria-invalid={!agent.name.trim()} maxLength={100} value={agent.name} onChange={event => update({name: event.target.value})}/></Field>
-      <ModelPicker key={agent.id} agent={agent} models={models} connected={connected} connect={onConnect} change={update}/>
+      {connected
+        ? <ModelField key={agent.id} models={models} value={agent.model} onChange={model => update({model})}/>
+        : <div className="model-disconnected"><span>Model</span><Button icon="link" onClick={onConnect}>Connect OpenRouter</Button></div>}
       <Field label="Identity" hint="Give this agent a role and an objective."><textarea rows={3} maxLength={8000} value={agent.identity} placeholder="What is this agent here to do?" onChange={event => update({identity: event.target.value})}/></Field>
       <div className="private-field"><Icon name="lock" size={14}/><span>Visible only to this agent</span></div>
       <Field label="Private information"><textarea rows={3} maxLength={8000} value={agent.private_context} placeholder="What does only this agent know?" onChange={event => update({private_context: event.target.value})}/></Field>
@@ -103,7 +58,6 @@ export function Inspector({scenario, selected, actions, models, connected, onCon
         <Button disabled={scenario.agents[0] === agent} onClick={() => moveTurn(-1)}>Earlier</Button>
         <Button disabled={scenario.agents.at(-1) === agent} onClick={() => moveTurn(1)}>Later</Button>
       </div></section>
-      <Script agent={agent} scenario={scenario} actions={actions} change={update}/>
       <Button icon="trash" variant="text danger" disabled={scenario.agents.length === 1} onClick={() => remove(agent.id)}>Remove agent</Button>
       {view?.agent === agent.id && <Review scenario={scenario} initial={agent.id} onClose={() => setView(null)}/>}
     </div>;
@@ -246,14 +200,13 @@ export function Review({scenario, initial, onClose, onRun}) {
         <div><span>Run budget</span><strong>{money(scenario.budget_usd)}</strong></div>
       </div>}
       {onRun && data.estimate_usd > scenario.budget_usd && <p className="callout">The estimated upper bound exceeds your budget. The run may stop early.</p>}
-      {onRun && scenario.agents.every(agent => agent.model === 'scripted') && <p className="callout"><Icon name="info" size={16}/> This demo follows preset steps and makes no paid model calls.</p>}
       <Field label="Preview as"><select value={agentId} onChange={event => setAgentId(event.target.value)}>{scenario.agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></Field>
       {view && <div className="preview-view"><div><h3>Identity</h3><p>{view.identity || 'No identity set'}</p></div><div><h3>Private information</h3><p>{view.private_context || 'No private information set'}</p></div>
         <div><h3>Visible starting state</h3><pre>{JSON.stringify(view.state, null, 2)}</pre></div>
         <div><h3>Permissions</h3><p>{view.can_message.map(peer => peer.name).join(', ') || 'No message recipients'} · {view.actions.map(action => action.label).join(', ') || 'No environment actions'}</p></div></div>}
     </>}
     <div className="modal-footer"><Button onClick={onClose}>{onRun ? 'Cancel' : 'Done'}</Button>
-      {onRun && <Button icon="play" variant="primary" disabled={!data || starting} onClick={async () => {
+      {onRun && <Button icon="play" variant="primary" disabled={data?.estimate_usd == null || starting} onClick={async () => {
         setStarting(true); setError('');
         try { await onRun(); }
         catch (err) { setError(err.message); setStarting(false); }

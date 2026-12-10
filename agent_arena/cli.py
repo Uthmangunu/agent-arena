@@ -65,11 +65,8 @@ async def execute(args, actions, store):
         if args.command == "experiment":
             spec = Experiment.model_validate(read_yaml(args.path.read_text(encoding="utf-8")))
             scenario = load_scenario(args.path.parent / spec.scenario, actions)
-            any_live = any(agent.model != "scripted" for agent in scenario.agents
-                           if agent.id not in spec.sweep) or any(
-                model != "scripted" for models in spec.sweep.values() for model in models)
-            if any_live and not args.dry_run and not router.key:
-                raise ProviderError("Set OPENROUTER_API_KEY before running live models.")
+            if not args.dry_run and not router.key:
+                raise ProviderError("Set OPENROUTER_API_KEY before starting a run.")
             result = await run_experiment(spec, scenario, actions, store, router, dry_run=args.dry_run)
             trials = result.get("trials", [])
             if args.report and trials:
@@ -83,9 +80,9 @@ async def execute(args, actions, store):
             print(json.dumps(data, indent=2))
             return int(any(not trial.get("outcome", {}).get("completed") for trial in trials))
         scenario = load_scenario(args.path, actions)
+        if not router.key:
+            raise ProviderError("Set OPENROUTER_API_KEY before starting a run.")
         estimate = await router.estimate(scenario)
-        if any(agent.model != "scripted" for agent in scenario.agents) and not router.key:
-            raise ProviderError("Set OPENROUTER_API_KEY before running live models.")
         run_id = store.queue_run(scenario.name)
         outcome = await guarded_run(scenario, actions, store, run_id, router)
         if args.report:

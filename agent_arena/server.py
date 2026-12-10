@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 from .engine import guarded_run, run_experiment, starting_view
+from .oauth import register_oauth
 from .providers import OpenRouter, ProviderError
 from .report import experiment_report, run_report
 from .scenario import Experiment, Scenario, model_dict, read_yaml, registry, serialize, verify
@@ -75,6 +76,7 @@ def create_app(data_dir=None, registry_path=None, transport=None):
             await asyncio.gather(*tasks, return_exceptions=True)
 
     app = FastAPI(lifespan=lifetime, docs_url=None, redoc_url=None, openapi_url=None)
+    register_oauth(app)
 
     @app.middleware("http")
     async def local_only(request, call_next):
@@ -171,14 +173,15 @@ def create_app(data_dir=None, registry_path=None, transport=None):
         verify(scenario, actions)
         return {"views": {agent.id: starting_view(scenario, scenario.initial_state, agent, actions)
                           for agent in scenario.agents},
-                "estimate_usd": await app.state.router.estimate(scenario)}
+                "estimate_usd": await app.state.router.estimate(scenario)
+                          if app.state.router.key and all(agent.model for agent in scenario.agents) else None}
 
     @app.post("/api/connection")
     async def connect(body: KeyInput):
         key = body.key.strip()
         if not key:
-            app.state.router = OpenRouter(app.state.client)
-            return {"connected": bool(app.state.router.key)}
+            app.state.router = OpenRouter(app.state.client, "")
+            return {"connected": False}
         try:
             response = await app.state.client.get(
                 "https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {key}"})
@@ -201,8 +204,8 @@ def create_app(data_dir=None, registry_path=None, transport=None):
     async def start(scenario: Scenario):
         verify(scenario, actions)
         router = app.state.router
-        if any(agent.model != "scripted" for agent in scenario.agents) and not router.key:
-            raise HTTPException(422, "Connect an OpenRouter key before running live models.")
+        if not router.key:
+            raise HTTPException(422, "Connect OpenRouter before starting a run.")
         await router.estimate(scenario)
         run_id = store.queue_run(scenario.name)
 
@@ -264,11 +267,8 @@ def create_app(data_dir=None, registry_path=None, transport=None):
         router = app.state.router
         if body.dry_run:
             return await run_experiment(body.specification, scenario, actions, store, router, dry_run=True)
-        uses_live = any(agent.model != "scripted" for agent in scenario.agents
-                        if agent.id not in body.specification.sweep) or any(
-            model != "scripted" for models in body.specification.sweep.values() for model in models)
-        if uses_live and not router.key:
-            raise HTTPException(422, "Connect an OpenRouter key before running live models.")
+        if not router.key:
+            raise HTTPException(422, "Connect OpenRouter before starting an experiment.")
         key = uuid.uuid4().hex
         experiment_jobs[key] = {"status": "running"}
 

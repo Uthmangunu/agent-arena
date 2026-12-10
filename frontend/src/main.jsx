@@ -1,15 +1,15 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Canvas, nodesFor} from './canvas';
-import {Inspector, Review} from './editor';
-import {Room} from './room';
+import {Inspector, ModelField, Review} from './editor';
+import {Playback} from './playback';
 import {Experiments, RunLibrary, Share, Timeline} from './runs';
 import {api, Button, download, Field, Icon, Modal} from './ui';
 import './style.css';
 
 const starter = {
   version: 1, name: 'Untitled scenario', description: '',
-  agents: [{id: 'agent_1', name: 'Agent 1', identity: '', private_context: '', model: 'scripted', script: []}],
+  agents: [{id: 'agent_1', name: 'Agent 1', identity: '', private_context: '', model: null}],
   links: [], actions: [], events: [], initial_state: {}, state_visibility: {}, outcomes: [],
   max_turns: 8, stop_keyword: '', budget_usd: .25, max_output_tokens: 256, layout: {},
 };
@@ -46,14 +46,14 @@ function Sidebar({page, navigate, saved, savedId, newScenario, loadSaved, loadTe
         </nav>
       </div>
       <button className="connection-status" onClick={() => {connection(); setMobile(false);}}>
-        <span className="status-dot"/><span><strong>Local workspace</strong><small>{connected ? 'OpenRouter connected' : 'Scripted demos available'}</small></span><Icon name="chevron" size={15}/>
+        <span className={`status-dot ${connected ? '' : 'disconnected'}`}/><span><strong>OpenRouter</strong><small>{connected ? 'Connected' : 'Not connected'}</small></span><Icon name="chevron" size={15}/>
       </button>
     </aside>
   </>;
 }
 
 function Brand() {
-  return <div className="brand"><span className="brand-icon"><Icon name="arena" size={24}/></span><span><strong>Agent Arena</strong><small>Research workspace</small></span></div>;
+  return <div className="brand"><span className="brand-icon"><Icon name="arena" size={24}/></span><span><strong>Agent Arena</strong></span></div>;
 }
 
 function TemplatePicker({templates, start, onClose}) {
@@ -84,8 +84,9 @@ function AddPicker({scenario, actions, add, onClose}) {
   </Modal>;
 }
 
-function Connection({connected, update, onClose}) {
+function Connection({connected, update, onClose, authorize, authorizing, authorizationError}) {
   const [key, setKey] = useState('');
+  const [manual, setManual] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit(value) {
@@ -95,13 +96,32 @@ function Connection({connected, update, onClose}) {
       update(result.connected); onClose();
     } catch (err) {setError(err.message); setBusy(false);}
   }
-  return <Modal title="OpenRouter connection" subtitle="Use live models in your scenarios." onClose={onClose}>
-    {connected && <p className="callout"><Icon name="check" size={16}/> OpenRouter is connected.</p>}
-    <Field label="OpenRouter API key" hint="The key is kept in memory for this workspace session."><input type="password" autoComplete="off" spellCheck="false" value={key} placeholder="Enter your API key" onChange={event => setKey(event.target.value)}/></Field>
-    {error && <p role="alert" className="error">{error}</p>}
-    <div className="modal-footer"><a className="button secondary" href="https://openrouter.ai/keys" rel="noreferrer" target="_blank">Get a key</a>
-      {connected && <Button disabled={busy} onClick={() => submit('')}>Clear session key</Button>}
-      <Button variant="primary" disabled={busy || !key.trim()} onClick={() => submit(key)}>{busy ? 'Connecting…' : 'Connect'}</Button></div>
+  return <Modal title="OpenRouter" subtitle="Manage the model provider for this workspace." onClose={onClose}>
+    {connected ? <p className="callout"><Icon name="check" size={16}/> Connected for this server session.</p> :
+      <Button icon="arrow" variant="primary" disabled={authorizing} onClick={authorize}>
+        {authorizing ? 'Opening OpenRouter…' : 'Continue to OpenRouter'}
+      </Button>}
+    {manual && <Field label="API key"><input type="password" autoComplete="off" spellCheck="false" value={key}
+      placeholder="Paste an OpenRouter API key" onChange={event => setKey(event.target.value)}/></Field>}
+    {(error || authorizationError) && <p role="alert" className="error">{error || authorizationError}</p>}
+    <div className="modal-footer">
+      {!manual && !connected && <Button variant="text" onClick={() => setManual(true)}>Use an API key</Button>}
+      {manual && <Button variant="primary" disabled={busy || !key.trim()} onClick={() => submit(key)}>Connect</Button>}
+      {connected && <Button disabled={busy} onClick={() => submit('')}>Disconnect session</Button>}
+    </div>
+  </Modal>;
+}
+
+function AssignModels({scenario, models, onApply, onClose}) {
+  const [model, setModel] = useState(null);
+  const missing = scenario.agents.filter(agent => !agent.model);
+  return <Modal title="Choose models" subtitle="Assign a model to agents that still need one. You can change each agent’s model in the Inspector." onClose={onClose}>
+    <div className="assignment-names">{missing.map(agent => <span className="pill" key={agent.id}>{agent.name}</span>)}</div>
+    <ModelField models={models} value={model} onChange={setModel} label="Model for these agents"/>
+    <div className="modal-footer">
+      <Button onClick={onClose}>Cancel</Button>
+      <Button variant="primary" disabled={!model} onClick={() => onApply(model)}>Apply model</Button>
+    </div>
   </Modal>;
 }
 
@@ -114,11 +134,11 @@ function App() {
   const [catalog, setCatalog] = useState([]);
   const [models, setModels] = useState([]);
   const [connected, setConnected] = useState(false);
+  const [authorizing, setAuthorizing] = useState(false);
   const [page, setPage] = useState('builder');
   const [selected, setSelected] = useState('');
   const [panel, setPanel] = useState('inspector');
-  const [viewMode, setViewMode] = useState('room');
-  const [roomFilter, setRoomFilter] = useState('');
+  const [nodeFilter, setNodeFilter] = useState('');
   const [recentRun, setRecentRun] = useState(false);
   const [playbackSeq, setPlaybackSeq] = useState(null);
   const [jumpRequest, setJumpRequest] = useState(null);
@@ -138,10 +158,21 @@ function App() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api('workspace'), api('scenarios'), api('templates/allocation')]).then(([workspace, records, first]) => {
+    const authResult = new URLSearchParams(window.location.search).get('connection');
+    const restore = authResult ? api('connection/restore', {}) : Promise.resolve(null);
+    Promise.all([api('workspace'), api('scenarios'), api('templates/allocation'), restore]).then(([workspace, records, first, restored]) => {
       if (!active) return;
       setTemplates(workspace.templates); setCatalog(workspace.actions); setConnected(workspace.connected);
-      setSaved(records); setScenario(first); setSelected(first.agents[0].id);
+      const draft = restored?.draft;
+      const next = draft?.scenario || first;
+      setSaved(records); setScenario(next); setSelected(draft?.selected || next.agents[0].id);
+      if (draft) {setSavedId(draft.savedId); setDirty(!!draft.dirty); setPage(draft.page || 'builder');}
+      if (authResult) {
+        window.history.replaceState(null, '', window.location.pathname);
+        if (authResult === 'connected' && restored?.connected) setNotice('OpenRouter connected.');
+        else if (authResult === 'cancelled') setNotice('Connection cancelled.');
+        else setError('OpenRouter sign-in could not be completed. Try connecting again.');
+      }
     }).catch(err => {if (active) setError(err.message);});
     return () => {active = false; stream.current?.close();};
   }, []);
@@ -156,14 +187,14 @@ function App() {
   }, [notice]);
 
   function change(next) {setScenario(next); setDirty(true); if (error) setError('');}
-  function choose(id) {setSelected(id); setPanel('inspector'); setRoomFilter('');}
-  function chooseRoomAgent(id) {
+  function choose(id) {setSelected(id); setPanel('inspector'); setNodeFilter('');}
+  function chooseRunNode(id) {
     if (panel !== 'timeline' || !runId) choose(id);
-    else setRoomFilter(current => current === id ? '' : id);
+    else setNodeFilter(current => current === id ? '' : id);
   }
   function replace(next, id = null) {
     setScenario(next); setSavedId(id); setDirty(false); setSelected(next.agents[0].id);
-    setPanel('inspector'); setPage('builder'); setModal(''); setError(''); setRoomFilter(''); setViewMode('room');
+    setPanel('inspector'); setPage('builder'); setModal(''); setError(''); setNodeFilter('');
   }
 
   async function load(target) {
@@ -192,7 +223,7 @@ function App() {
     let id;
     if (type === 'agent') {
       id = nextId('agent', scenario);
-      draft.agents = [...scenario.agents, {id, name: `Agent ${id.split('_').at(-1)}`, identity: '', private_context: '', model: 'scripted', script: []}];
+      draft.agents = [...scenario.agents, {id, name: `Agent ${id.split('_').at(-1)}`, identity: '', private_context: '', model: null}];
     } else if (type === 'event') {
       id = nextId('event', scenario);
       draft.events = [...scenario.events, {id, label: 'New event', turn: 1, text: 'A new event begins.', recipients: null}];
@@ -205,7 +236,7 @@ function App() {
     const point = {x: proposed.x, y: proposed.y};
     while (others.some(node => Math.abs(node.x - point.x) < 205 && Math.abs(node.y - point.y) < 105)) point.y += 115;
     change({...draft, layout: {...scenario.layout, [id]: point}});
-    choose(id); setViewMode('wiring'); setModal('');
+    choose(id); setModal('');
   }
   function remove(id) {
     const layout = {...scenario.layout};
@@ -239,7 +270,7 @@ function App() {
   function watch(id) {
     stream.current?.close();
     setRunId(id); setEvents([]); setRunning(true); setPanel('timeline'); setPage('builder');
-    setViewMode('room'); setRecentRun(true); setRoomFilter(''); setJumpRequest(null);
+    setRecentRun(true); setNodeFilter(''); setJumpRequest(null);
     const handle = new EventSource(`/api/runs/${id}/stream`);
     stream.current = handle;
     handle.onmessage = message => {
@@ -254,6 +285,20 @@ function App() {
     });
     handle.onerror = () => {setRunning(false); handle.close(); setError('The local event stream closed. Reopen the run from Run history.');};
   }
+  async function authorize() {
+    setAuthorizing(true);
+    try {
+      const result = await api('connection/authorize', {draft: scenario ? {scenario, savedId, dirty, selected, page} : null});
+      window.location.assign(result.url);
+    } catch (err) {
+      setError(err.message); setAuthorizing(false);
+    }
+  }
+  function prepareRun() {
+    if (!connected) authorize();
+    else if (scenario.agents.some(agent => !agent.model)) setModal('assign');
+    else setModal('review');
+  }
   async function start() {
     const {id} = await api('runs', scenario);
     setModal(''); watch(id);
@@ -262,7 +307,7 @@ function App() {
     try {
       const record = await api('runs/' + id);
       stream.current?.close();
-      setEvents(record); setRunId(id); setRunning(false); setViewMode('room'); setRecentRun(false); setRoomFilter(''); setJumpRequest(null);
+      setEvents(record); setRunId(id); setRunning(false); setRecentRun(false); setNodeFilter(''); setJumpRequest(null);
       if (record.some(item => item.type === 'outcome')) {setPage('builder'); setPanel('timeline');}
       else watch(id);
     } catch (err) {setError(err.message);}
@@ -283,7 +328,7 @@ function App() {
           <div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={13}/><span>Scenario builder</span></div>
           <div className="header-main">
             <div className="scenario-header"><div className="title-line"><h1>{scenario.name || 'Untitled scenario'}</h1>
-              {scenario.agents.every(agent => agent.model === 'scripted') && <span className="pill demo">Scripted demo</span>}</div>
+              {dirty && <span className="draft-status">Unsaved changes</span>}</div>
               <p>{scenario.description || 'Define agents, connect them, and run the scenario.'}</p></div>
             <div className="header-actions">
               <Button icon="save" onClick={save}>Save</Button>
@@ -294,34 +339,34 @@ function App() {
                   <Button icon="settings" variant="text" onClick={() => {more.current.open = false; choose('environment');}}>Environment settings</Button>
                 </div>
               </details>
-              <Button icon="play" variant="primary" disabled={running} onClick={() => setModal('review')}>{running ? 'Running…' : 'Run scenario'}</Button>
+              <Button icon={!connected ? 'link' : 'play'} variant="primary" disabled={running || authorizing} onClick={prepareRun}>
+                {authorizing ? 'Opening OpenRouter…' : !connected ? 'Connect OpenRouter' : running ? 'Running…' : 'Run scenario'}
+              </Button>
             </div>
           </div>
         </header>
         <div className="builder">
           <div className="work-surface">
             <div className="view-selector" role="group" aria-label="Workspace view">
-              <Button icon="room" variant="text" aria-pressed={viewMode === 'room'} onClick={() => setViewMode('room')}>Room</Button>
-              <Button icon="link" variant="text" aria-pressed={viewMode === 'wiring'} onClick={() => {setViewMode('wiring'); setPanel('inspector'); setRoomFilter('');}}>Wiring</Button>
+              <Button icon="link" variant="text" aria-pressed={panel === 'inspector' || !runId} onClick={() => {setPanel('inspector'); setNodeFilter('');}}>Design</Button>
+              <Button icon="play" variant="text" aria-pressed={panel === 'timeline'} disabled={!runId} onClick={() => setPanel('timeline')}>Playback</Button>
             </div>
-            {viewMode === 'room' && <Room key={panel === 'timeline' ? runId || 'draft' : 'draft'} scenario={scenario}
-              selected={panel === 'timeline' ? roomFilter : selected} select={chooseRoomAgent}
-              events={panel === 'timeline' ? events : []} running={panel === 'timeline' && running} recent={recentRun}
-              onFrame={setPlaybackSeq} jumpRequest={panel === 'timeline' ? jumpRequest : null} setJumpRequest={setJumpRequest}
-              addNode={() => setModal('add')} editEnvironment={() => choose('environment')}/>}
-            {viewMode === 'wiring' && <Canvas scenario={scenario} actions={actions} selected={selected} select={choose}
-              move={(id, point) => change({...scenario, layout: {...scenario.layout, [id]: point}})}
-              connect={(source, target) => toggleLink(source, target, true)} addNode={() => setModal('add')} allow={() => choose('environment')}/>}
+            {panel === 'timeline' && runId
+              ? <Playback key={runId} scenario={scenario} actions={actions} events={events} selected={nodeFilter} select={chooseRunNode}
+                running={running} recent={recentRun} onFrame={setPlaybackSeq} jumpRequest={jumpRequest} setJumpRequest={setJumpRequest}/>
+              : <Canvas scenario={scenario} actions={actions} selected={selected} select={choose}
+                move={(id, point) => change({...scenario, layout: {...scenario.layout, [id]: point}})}
+                connect={(source, target) => toggleLink(source, target, true)} addNode={() => setModal('add')} allow={() => choose('environment')}/>}
           </div>
           <aside className="inspector" aria-label="Inspector and timeline">
             <div className="inspector-tabs" role="tablist" aria-label="Scenario details">
               <button type="button" id="inspector-tab" role="tab" aria-controls="side-panel" aria-selected={panel === 'inspector'} onClick={() => setPanel('inspector')}><Icon name="settings" size={15}/> Inspector</button>
-              <button type="button" id="timeline-tab" role="tab" aria-controls="side-panel" aria-selected={panel === 'timeline'} onClick={() => {setPanel('timeline'); if (runId) setViewMode('room');}}><Icon name="history" size={15}/> Timeline {running && <span className="status-dot"/>}</button>
+              <button type="button" id="timeline-tab" role="tab" aria-controls="side-panel" aria-selected={panel === 'timeline'} onClick={() => setPanel('timeline')}><Icon name="history" size={15}/> Timeline {running && <span className="status-dot"/>}</button>
             </div>
             <div className="inspector-scroll" id="side-panel" role="tabpanel" aria-labelledby={panel + '-tab'}>
-              {panel === 'inspector' ? <Inspector key={selected} scenario={scenario} selected={selected} actions={actions} models={models} connected={connected} onConnect={() => setModal('connect')}
-                change={change} toggleLink={toggleLink} remove={remove}/> : <Timeline key={runId} run={runId} events={events} running={running} filter={roomFilter} clearFilter={() => setRoomFilter('')}
-                playbackSeq={playbackSeq} showFrame={seq => {setViewMode('room'); setJumpRequest({seq});}} onShare={() => share(runId)} onCompare={() => {setCompareStart([runId]); setPage('runs');}}/>}
+              {panel === 'inspector' ? <Inspector key={selected} scenario={scenario} selected={selected} actions={actions} models={models} connected={connected} onConnect={authorize}
+                change={change} toggleLink={toggleLink} remove={remove}/> : <Timeline key={runId} run={runId} events={events} running={running} filter={nodeFilter} clearFilter={() => setNodeFilter('')}
+                playbackSeq={playbackSeq} showFrame={seq => {setJumpRequest({seq});}} onShare={() => share(runId)} onCompare={() => {setCompareStart([runId]); setPage('runs');}}/>}
             </div>
           </aside>
         </div>
@@ -334,7 +379,12 @@ function App() {
       {notice && <div className="toast" role="status"><Icon name="check" size={16}/>{notice}</div>}
     </main>
     {modal === 'templates' && <TemplatePicker templates={templates} start={id => open({type: id === 'blank' ? 'blank' : 'template', id})} onClose={() => setModal('')}/>}
-    {modal === 'connect' && <Connection connected={connected} update={setConnected} onClose={() => setModal('')}/>}
+    {modal === 'connect' && <Connection connected={connected} update={setConnected} authorize={authorize} authorizing={authorizing} authorizationError={error} onClose={() => setModal('')}/>}
+    {modal === 'assign' && <AssignModels scenario={scenario} models={models} onClose={() => setModal('')}
+      onApply={model => {
+        change({...scenario, agents: scenario.agents.map(agent => agent.model ? agent : {...agent, model})});
+        setModal('review');
+      }}/>}
     {modal === 'review' && <Review scenario={scenario} onRun={start} onClose={() => setModal('')}/>}
     {modal === 'add' && <AddPicker scenario={scenario} actions={actions} add={add} onClose={() => setModal('')}/>}
     {modal === 'share' && <Share run={reportId} onClose={() => setModal('')}/>}

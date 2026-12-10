@@ -25,8 +25,17 @@ class Agent(Record):
     name: str = Field(min_length=1, max_length=100)
     identity: str = Field(default="", max_length=8000)
     private_context: str = Field(default="", max_length=8000)
-    model: str = Field(default="scripted", min_length=1, max_length=180)
-    script: list[dict[str, JsonValue]] = Field(default_factory=list, max_length=100)
+    model: str | None = Field(default=None, min_length=1, max_length=180)
+
+    @model_validator(mode="before")
+    @classmethod
+    def migrate_legacy_scenario(cls, data):
+        if isinstance(data, dict) and ("script" in data or data.get("model") == "scripted"):
+            data = dict(data)
+            data.pop("script", None)
+            if data.get("model") == "scripted":
+                data["model"] = None
+        return data
 
 
 class Link(Record):
@@ -96,9 +105,9 @@ class Scenario(Record):
         if len(labels) != len(self.outcomes):
             raise ValueError("Outcome labels must be unique.")
         try:
-            json.dumps({"state": self.initial_state, "scripts": [agent.script for agent in self.agents]}, allow_nan=False)
+            json.dumps(self.initial_state, allow_nan=False)
         except (ValueError, TypeError, RecursionError) as exc:
-            raise ValueError("Starting state and demo steps must contain finite JSON values.") from exc
+            raise ValueError("Starting state must contain finite JSON values.") from exc
         return self
 
 
@@ -106,7 +115,7 @@ class Experiment(Record):
     version: Literal[1] = 1
     name: str = Field(min_length=1, max_length=120)
     scenario: str
-    sweep: dict[Id, Annotated[list[str], Field(min_length=1, max_length=25)]]
+    sweep: dict[Id, Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=180)]], Field(min_length=1, max_length=25)]]
     repeats: int = Field(default=5, ge=1, le=100)
     budget_usd: Money = 10
     concurrency: int = Field(default=4, ge=1, le=8)
