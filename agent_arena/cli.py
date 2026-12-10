@@ -48,6 +48,8 @@ def serve(args):
     app = create_app(args.data_dir, args.registry)
     config = uvicorn.Config(app, host=args.host, port=args.port, log_level="warning", access_log=False)
     with socket.socket() as socket_handle:
+        if sys.platform != "win32":
+            socket_handle.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         socket_handle.bind((args.host, args.port))
         socket_handle.listen()
         url = f"http://127.0.0.1:{socket_handle.getsockname()[1]}"
