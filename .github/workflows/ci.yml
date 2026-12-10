@@ -21,3 +21,21 @@ jobs:
       - run: python -m pytest
       - run: arena validate agent_arena/templates/allocation.yaml
       - run: arena run agent_arena/templates/puzzle.yaml
+
+  browser-container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the Docker workspace and verify persistent runs
+        run: |
+          docker compose up --build -d --wait
+          run_id=$(python3 tests/container_smoke.py)
+          docker compose down
+          docker compose up -d --wait
+          python3 tests/container_smoke.py "$run_id"
+      - name: Container logs
+        if: failure()
+        run: docker compose logs
+      - name: Stop the workspace
+        if: always()
+        run: docker compose down -v

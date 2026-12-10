@@ -1,0 +1,17 @@
+services:
+  arena:
+    build: .
+    ports:
+      - "127.0.0.1:${ARENA_PORT:-3000}:3000"
+    environment:
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+    volumes:
+      - arena-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:3000/', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  arena-data:

@@ -1,0 +1,9 @@
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!THIRD_PARTY_NOTICES
+!agent_arena/
+!agent_arena/**
+**/__pycache__/
+**/*.py[cod]

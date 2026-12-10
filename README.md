@@ -4,23 +4,31 @@ Agent Arena is a local workspace for exploring what happens when AI agents share
 
 Build in the visual editor, then watch pixel-art agents converse in the observation room. Use Wiring to set who can talk to whom and which environment actions each agent can use. The same scenarios can be edited as YAML, run from the Python CLI, or extended with local Python rules.
 
-![Agent Arena observation room with three pixel-art agents and the scenario inspector](docs/workspace.png)
-
-[See the room during playback.](docs/playback.png)
-
 ## Get started
 
-On Apple silicon Macs, download and unzip the **Agent Arena macOS** build from the [Releases page](https://github.com/Uthmangunu/agent-arena/releases/latest) and open **Agent Arena.app**. The workspace opens in your browser and runs on your computer. The Apple silicon build is ad-hoc signed. macOS may require an approval in System Settings before opening the downloaded app.
+### Run with Docker
 
-On other platforms, or to run from source, use Python 3.11 or newer:
+With Docker and Docker Compose running, clone the repository and start the browser workspace.
+
+```sh
+git clone https://github.com/Uthmangunu/agent-arena.git
+cd agent-arena
+docker compose up --build -d --wait
+```
+
+Open [http://localhost:3000](http://localhost:3000). The three starter scenarios run without an API key.
+
+Docker stores saved scenarios and run history in the `arena-data` volume. Use `docker compose down` to stop the workspace and `docker compose up -d --wait` to start it again with the same data. If port 3000 is busy, set `ARENA_PORT=3001` in a local `.env` file and open port 3001 instead. The default binding is for use from your own computer.
+
+### Run directly from the repository
+
+With Python 3.11 or newer, run these commands in the cloned repository. On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`.
 
 ```sh
 python -m venv .venv
-# macOS or Linux
 source .venv/bin/activate
-# Windows PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install .
-arena serve
+arena serve --port 3000
 ```
 
 ### Try your first scenario
@@ -33,9 +41,13 @@ arena serve
 
 The **New scenario** picker also offers a split-clue puzzle, a support role-play, and a blank canvas. In **Wiring**, the plus button adds agents, events, and actions. Agents are also selectable from the room. Use an agent’s output port or the Inspector checkboxes to assign permissions. For scripted agents, edit their **Demo behaviour** steps to exercise your rules. The starting-view preview shows what the selected agent can see. The scenario file menu imports and exports YAML.
 
+![Agent Arena observation room with three pixel-art agents and the scenario inspector](docs/workspace.png)
+
+[See the room during playback.](docs/playback.png)
+
 ### Live models
 
-Open the workspace’s connection settings, enter an OpenRouter API key, and pick a model in the agent’s Inspector. The key stays in the local server’s memory for that session. The CLI and launcher can also read `OPENROUTER_API_KEY` from the environment.
+Open the workspace’s connection settings, enter an OpenRouter API key, and pick a model in the agent’s Inspector. The key stays in the local server’s memory for that session. You can also set `OPENROUTER_API_KEY` in the environment or in a local `.env` file for Docker Compose.
 
 The run review shows a conservative price ceiling and the configured budget. Live calls use price-constrained text models, with the context window and output limit used to reserve the maximum possible cost before dispatch. Ambiguous charges remain reserved. Per-run and experiment budgets are enforced against confirmed charges plus these reservations. Reported spend takes precedence if the provider returns an unexpected charge. Check your OpenRouter account for provider-side spend and limits.
 
@@ -53,7 +65,7 @@ arena experiment examples/repeat-allocation.yaml --report results.html
 
 An experiment file maps agent IDs to model IDs. The runner tries the Cartesian product and repeats each combination. Repeat the same command to resume completed trials. In the browser, **Experiments** can vary one agent’s model at a time. For repeatable comparisons, use the same scenario, provider models, and handler versions. Replay reconstructs a recorded run exactly. Live reruns make fresh model calls and can vary.
 
-By default, the CLI stores data under `.arena/` in the current directory. Set `ARENA_HOME` or pass `--data-dir` to choose another location. The macOS app keeps its data in `~/Library/Application Support/Agent Arena`. Local JSONL records include agent-private information. Share the HTML export when you want to review which information leaves the workspace.
+By default, the CLI stores data under `.arena/` in the current directory. Set `ARENA_HOME` or pass `--data-dir` to choose another location. Local JSONL records include agent-private information. Share the HTML export when you want to review which information leaves the workspace.
 
 ### Add a Python action
 
@@ -77,8 +89,8 @@ python -m pytest
 arena serve
 ```
 
-The frontend build is checked in so a Python install can start the app without Node.js. The macOS package can be built with `python scripts/package_macos.py` using an Apple silicon python.org framework installation with the project installed in the active environment.
+The checked-in frontend build lets both launch methods start the workspace without Node.js. Use Node.js when editing the frontend.
 
 ## License
 
-Agent Arena is released under the [Apache License 2.0](LICENSE). The bundled frontend includes React, React DOM, and Scheduler, which are distributed under MIT and retain their notices. The macOS package contains additional dependency licenses under Resources.
+Agent Arena is released under the [Apache License 2.0](LICENSE). The bundled frontend includes React, React DOM, and Scheduler, which are distributed under MIT and retain their notices.

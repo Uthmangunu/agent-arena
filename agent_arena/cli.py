@@ -25,6 +25,8 @@ def options():
     common.add_argument("--data-dir", type=Path, default=default_root())
     common.add_argument("--registry", type=Path, help="Trusted local Python action registry")
     serve = commands.add_parser("serve", parents=[common], help="Open the visual workspace")
+    serve.add_argument("--host", choices=("127.0.0.1", "0.0.0.0"), default="127.0.0.1",
+                       help="Bind address (use 0.0.0.0 inside a container and publish its port to localhost)")
     serve.add_argument("--port", type=int, default=0, help="Local port (default: choose a free port)")
     serve.add_argument("--no-browser", action="store_true")
     for name in ("validate", "run", "experiment"):
@@ -44,9 +46,9 @@ def options():
 
 def serve(args):
     app = create_app(args.data_dir, args.registry)
-    config = uvicorn.Config(app, host="127.0.0.1", port=args.port, log_level="warning", access_log=False)
+    config = uvicorn.Config(app, host=args.host, port=args.port, log_level="warning", access_log=False)
     with socket.socket() as socket_handle:
-        socket_handle.bind(("127.0.0.1", args.port))
+        socket_handle.bind((args.host, args.port))
         socket_handle.listen()
         url = f"http://127.0.0.1:{socket_handle.getsockname()[1]}"
         print(f"Agent Arena is running at {url}", flush=True)
