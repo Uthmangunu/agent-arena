@@ -2,9 +2,11 @@
 
 Agent Arena is a local workspace for exploring what happens when AI agents share an environment. Give them identities, private information, and actions. Run the scenario, then see what each agent said, what it did, and how the environment changed.
 
-Use the visual editor to build and run scenarios. The same scenarios can be edited as YAML, run from the Python CLI, or extended with local Python rules.
+Build in the visual editor, then watch pixel-art agents converse in the observation room. Use Wiring to set who can talk to whom and which environment actions each agent can use. The same scenarios can be edited as YAML, run from the Python CLI, or extended with local Python rules.
 
-![Agent Arena workspace showing the resource-pool scenario, its connections, and the agent inspector](docs/workspace.png)
+![Agent Arena observation room with three pixel-art agents and the scenario inspector](docs/workspace.png)
+
+[See the room during playback.](docs/playback.png)
 
 ## Get started
 
@@ -26,9 +28,10 @@ arena serve
 1. Open **Shared resource pool**. Three agents can request units from the same pool.
 2. Choose **Run scenario** and **Start run**. Scripted agents follow preset steps and use no API key.
 3. Select Mara and change who she can talk to or which actions she can use. Run again.
-4. Open **Run history**, select both runs, and choose **Compare runs**. Open either transcript to export a standalone HTML report.
+4. In the room, use playback to inspect a message or environment change. Click a transcript entry’s room icon to jump to that event.
+5. Open **Run history**, select both runs, and choose **Compare runs**. Open either transcript to export a standalone HTML report.
 
-The **New scenario** picker also offers a split-clue puzzle, a support role-play, and a blank canvas. The plus button on the canvas adds agents, events, and actions. Use an agent’s output port or the Inspector checkboxes to assign permissions. For scripted agents, edit their **Demo behaviour** steps to exercise your rules. The starting-view preview shows what the selected agent can see. The scenario file menu imports and exports YAML.
+The **New scenario** picker also offers a split-clue puzzle, a support role-play, and a blank canvas. In **Wiring**, the plus button adds agents, events, and actions. Agents are also selectable from the room. Use an agent’s output port or the Inspector checkboxes to assign permissions. For scripted agents, edit their **Demo behaviour** steps to exercise your rules. The starting-view preview shows what the selected agent can see. The scenario file menu imports and exports YAML.
 
 ### Live models
 

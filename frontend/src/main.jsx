@@ -2,6 +2,7 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Canvas, nodesFor} from './canvas';
 import {Inspector, Review} from './editor';
+import {Room} from './room';
 import {Experiments, RunLibrary, Share, Timeline} from './runs';
 import {api, Button, download, Field, Icon, Modal} from './ui';
 import './style.css';
@@ -116,6 +117,11 @@ function App() {
   const [page, setPage] = useState('builder');
   const [selected, setSelected] = useState('');
   const [panel, setPanel] = useState('inspector');
+  const [viewMode, setViewMode] = useState('room');
+  const [roomFilter, setRoomFilter] = useState('');
+  const [recentRun, setRecentRun] = useState(false);
+  const [playbackSeq, setPlaybackSeq] = useState(null);
+  const [jumpRequest, setJumpRequest] = useState(null);
   const [modal, setModal] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -150,10 +156,14 @@ function App() {
   }, [notice]);
 
   function change(next) {setScenario(next); setDirty(true); if (error) setError('');}
-  function choose(id) {setSelected(id); setPanel('inspector');}
+  function choose(id) {setSelected(id); setPanel('inspector'); setRoomFilter('');}
+  function chooseRoomAgent(id) {
+    if (panel !== 'timeline' || !runId) choose(id);
+    else setRoomFilter(current => current === id ? '' : id);
+  }
   function replace(next, id = null) {
     setScenario(next); setSavedId(id); setDirty(false); setSelected(next.agents[0].id);
-    setPanel('inspector'); setPage('builder'); setModal(''); setError('');
+    setPanel('inspector'); setPage('builder'); setModal(''); setError(''); setRoomFilter(''); setViewMode('room');
   }
 
   async function load(target) {
@@ -195,7 +205,7 @@ function App() {
     const point = {x: proposed.x, y: proposed.y};
     while (others.some(node => Math.abs(node.x - point.x) < 205 && Math.abs(node.y - point.y) < 105)) point.y += 115;
     change({...draft, layout: {...scenario.layout, [id]: point}});
-    choose(id); setModal('');
+    choose(id); setViewMode('wiring'); setModal('');
   }
   function remove(id) {
     const layout = {...scenario.layout};
@@ -229,6 +239,7 @@ function App() {
   function watch(id) {
     stream.current?.close();
     setRunId(id); setEvents([]); setRunning(true); setPanel('timeline'); setPage('builder');
+    setViewMode('room'); setRecentRun(true); setRoomFilter(''); setJumpRequest(null);
     const handle = new EventSource(`/api/runs/${id}/stream`);
     stream.current = handle;
     handle.onmessage = message => {
@@ -251,7 +262,7 @@ function App() {
     try {
       const record = await api('runs/' + id);
       stream.current?.close();
-      setEvents(record); setRunId(id); setRunning(false);
+      setEvents(record); setRunId(id); setRunning(false); setViewMode('room'); setRecentRun(false); setRoomFilter(''); setJumpRequest(null);
       if (record.some(item => item.type === 'outcome')) {setPage('builder'); setPanel('timeline');}
       else watch(id);
     } catch (err) {setError(err.message);}
@@ -288,16 +299,29 @@ function App() {
           </div>
         </header>
         <div className="builder">
-          <Canvas scenario={scenario} actions={actions} selected={selected} select={choose} move={(id, point) => change({...scenario, layout: {...scenario.layout, [id]: point}})}
-            connect={(source, target) => toggleLink(source, target, true)} addNode={() => setModal('add')} allow={() => choose('environment')}/>
+          <div className="work-surface">
+            <div className="view-selector" role="group" aria-label="Workspace view">
+              <Button icon="room" variant="text" aria-pressed={viewMode === 'room'} onClick={() => setViewMode('room')}>Room</Button>
+              <Button icon="link" variant="text" aria-pressed={viewMode === 'wiring'} onClick={() => {setViewMode('wiring'); setPanel('inspector'); setRoomFilter('');}}>Wiring</Button>
+            </div>
+            {viewMode === 'room' && <Room key={panel === 'timeline' ? runId || 'draft' : 'draft'} scenario={scenario}
+              selected={panel === 'timeline' ? roomFilter : selected} select={chooseRoomAgent}
+              events={panel === 'timeline' ? events : []} running={panel === 'timeline' && running} recent={recentRun}
+              onFrame={setPlaybackSeq} jumpRequest={panel === 'timeline' ? jumpRequest : null} setJumpRequest={setJumpRequest}
+              addNode={() => setModal('add')} editEnvironment={() => choose('environment')}/>}
+            {viewMode === 'wiring' && <Canvas scenario={scenario} actions={actions} selected={selected} select={choose}
+              move={(id, point) => change({...scenario, layout: {...scenario.layout, [id]: point}})}
+              connect={(source, target) => toggleLink(source, target, true)} addNode={() => setModal('add')} allow={() => choose('environment')}/>}
+          </div>
           <aside className="inspector" aria-label="Inspector and timeline">
             <div className="inspector-tabs" role="tablist" aria-label="Scenario details">
               <button type="button" id="inspector-tab" role="tab" aria-controls="side-panel" aria-selected={panel === 'inspector'} onClick={() => setPanel('inspector')}><Icon name="settings" size={15}/> Inspector</button>
-              <button type="button" id="timeline-tab" role="tab" aria-controls="side-panel" aria-selected={panel === 'timeline'} onClick={() => setPanel('timeline')}><Icon name="history" size={15}/> Timeline {running && <span className="status-dot"/>}</button>
+              <button type="button" id="timeline-tab" role="tab" aria-controls="side-panel" aria-selected={panel === 'timeline'} onClick={() => {setPanel('timeline'); if (runId) setViewMode('room');}}><Icon name="history" size={15}/> Timeline {running && <span className="status-dot"/>}</button>
             </div>
             <div className="inspector-scroll" id="side-panel" role="tabpanel" aria-labelledby={panel + '-tab'}>
               {panel === 'inspector' ? <Inspector key={selected} scenario={scenario} selected={selected} actions={actions} models={models} connected={connected} onConnect={() => setModal('connect')}
-                change={change} toggleLink={toggleLink} remove={remove}/> : <Timeline key={runId} run={runId} events={events} running={running} onShare={() => share(runId)} onCompare={() => {setCompareStart([runId]); setPage('runs');}}/>}
+                change={change} toggleLink={toggleLink} remove={remove}/> : <Timeline key={runId} run={runId} events={events} running={running} filter={roomFilter} clearFilter={() => setRoomFilter('')}
+                playbackSeq={playbackSeq} showFrame={seq => {setViewMode('room'); setJumpRequest({seq});}} onShare={() => share(runId)} onCompare={() => {setCompareStart([runId]); setPage('runs');}}/>}
             </div>
           </aside>
         </div>

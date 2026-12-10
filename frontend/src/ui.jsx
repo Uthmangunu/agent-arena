@@ -10,6 +10,10 @@ const paths = {
   minus: 'M5 12h14',
   chevron: 'm9 18 6-6-6-6',
   down: 'm6 9 6 6 6-6',
+  room: 'M3 9 12 4l9 5v9l-9 3-9-3V9Zm0 0 9 4 9-4m-9 4v8M7 11v5m10-5v5',
+  pause: 'M9 5H6v14h3V5Zm9 0h-3v14h3V5Z',
+  back: 'M6 5v14m13-14L9 12l10 7V5Z',
+  forward: 'M18 5v14M5 5l10 7-10 7V5Z',
   play: 'm8 5 12 7-12 7V5Z',
   agent: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8v-1a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v1',
   boxes: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z',
@@ -71,6 +75,26 @@ export function JsonInput({value, onChange, label, rows = 3}) {
       catch { setError('Enter valid JSON. The last valid value is still in use.'); }
     }}/>
   </Field>;
+}
+
+const humanKey = key => key.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
+const display = value => {
+  if (Array.isArray(value)) return value.map(display).join(', ') || 'Empty';
+  if (value === null) return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  return String(value);
+};
+
+export function Readout({values, labels = {}, depth = 0}) {
+  const entries = Object.entries(values || {});
+  if (!entries.length) return <span className="muted">Empty</span>;
+  return <dl className="data-readout">{entries.map(([key, value]) => (
+    <div key={key}><dt>{Object.hasOwn(labels, key) ? labels[key] : humanKey(key)}</dt>
+      <dd>{value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? depth < 1 ? <Readout values={value} labels={labels} depth={depth + 1}/> : <code>{JSON.stringify(value)}</code>
+        : display(value)}</dd>
+    </div>
+  ))}</dl>;
 }
 
 export function Modal({title, subtitle, onClose, children, wide = false}) {

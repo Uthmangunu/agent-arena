@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {api, Button, Field, Icon, Modal, money} from './ui';
+import {api, Button, Field, Icon, Modal, money, Readout} from './ui';
 
 export function summarize(events) {
   const snapshot = events.find(item => item.type === 'start')?.scenario;
@@ -12,27 +12,32 @@ export function summarize(events) {
   return {snapshot, outcome, names, total};
 }
 
-export function Timeline({run, events, running, onShare, onCompare}) {
+export function Timeline({run, events, running, filter, clearFilter, playbackSeq, showFrame, onShare, onCompare}) {
   const {snapshot, outcome, names, total} = summarize(events);
   const [all, setAll] = useState(false);
   if (!run) return <div className="inspector-content empty-inspector"><span className="feature-icon violet"><Icon name="history"/></span><h2>Run timeline</h2><p>Start a run to see messages, actions, and changes to the environment.</p></div>;
   const items = events.filter(event => ['message', 'observation', 'injection', 'action', 'rejected', 'error'].includes(event.type) ||
-    (event.type === 'turn' && (all || event.reasoning)) || (all && event.type === 'pass'));
+    (event.type === 'turn' && (all || event.reasoning)) || (all && event.type === 'pass'))
+    .filter(event => !filter || event.actor === filter || event.recipients?.includes(filter));
   return <div className="inspector-content">
     <div className="inspector-title"><span className="feature-icon violet"><Icon name="history"/></span><div><p>{running ? 'Run in progress' : 'Run record'}</p><h2>{snapshot?.name || 'Run timeline'}</h2></div></div>
     {outcome && <div className="timeline-outcome"><strong>{outcome.reason}</strong><span>{outcome.turns} turns · {outcome.rejected_actions} rejected · {money(total.cost)}{total.unpriced ? ' + unpriced' : ''}</span>
-      {!!Object.keys(outcome.results).length && <pre>{JSON.stringify(outcome.results, null, 2)}</pre>}
+      {!!Object.keys(outcome.results).length && <Readout values={outcome.results} labels={names}/>}
       <div className="button-row"><Button icon="download" onClick={onShare}>Export report</Button>{onCompare && <Button icon="layers" onClick={onCompare}>Compare</Button>}</div>
     </div>}
+    {filter && <div className="timeline-filter"><span>{names[filter] || filter}’s activity</span>
+      <Button icon="close" variant="icon" aria-label="Clear agent filter" onClick={clearFilter}/></div>}
     <label className="checkline"><input type="checkbox" checked={all} onChange={event => setAll(event.target.checked)}/> Show model usage and passes</label>
     <div className="timeline">{items.map(event => {
       const typeLabel = {injection: 'Scheduled event', rejected: 'Rejected', observation: 'Environment', error: 'Stopped', action: 'Action', turn: 'Model turn', pass: 'Pass', message: 'Message'}[event.type];
-      return <article key={event.seq} className={`event ${event.type}`}>
+      return <article key={event.seq} className={`event ${event.type} ${playbackSeq === event.seq ? 'in-room' : ''}`}>
         <span className="event-dot"><Icon name={{message: 'message', action: 'bolt', injection: 'clock', rejected: 'info', error: 'info', turn: 'agent', observation: 'target', pass: 'minus'}[event.type]} size={13}/></span>
-        <div className="event-content"><div className="event-heading"><strong>{names[event.actor] || event.actor}</strong><span>Turn {event.turn}</span></div>
+        <div className="event-content"><div className="event-heading"><strong>{names[event.actor] || event.actor}</strong><span>Turn {event.turn}</span>
+          {!['turn', 'pass'].includes(event.type) && <Button variant="icon" icon="room" title="Show in room"
+            aria-label={`Show turn ${event.turn} ${typeLabel.toLowerCase()} in room`} onClick={() => showFrame(event.seq)}/>}</div>
           <div className="event-type">{typeLabel}{Array.isArray(event.recipients) && <span> · Private to {event.recipients.map(id => names[id] || id).join(', ') || 'no agents'}</span>}</div>
           {event.text && <p>{event.text}</p>}
-          {event.updates && <pre>{JSON.stringify(event.updates, null, 2)}</pre>}
+          {event.updates && <Readout values={event.updates} labels={names}/>}
           {event.metrics && <div className="muted">{event.metrics.prompt_tokens ?? '?'} in · {event.metrics.completion_tokens ?? '?'} out · {money(event.metrics.cost_usd)} · {event.metrics.latency_ms} ms</div>}
           {event.reasoning && <details><summary>Provider reasoning</summary><pre>{typeof event.reasoning === 'string' ? event.reasoning : JSON.stringify(event.reasoning, null, 2)}</pre></details>}
         </div>
@@ -111,7 +116,7 @@ export function RunLibrary({initialSelection, open, share}) {
         <span className="muted">Run {selected[index].slice(0, 8)}</span><h3>{item.snapshot?.name || 'Unavailable'}</h3>
         <dl><dt>Stop reason</dt><dd>{item.outcome?.reason ?? 'Unknown'}</dd><dt>Turns</dt><dd>{item.outcome?.turns ?? '—'}</dd><dt>Rejections</dt><dd>{item.outcome?.rejected_actions ?? '—'}</dd><dt>Reported cost</dt><dd>{money(item.total.cost)}{item.total.unpriced ? ' + unpriced' : ''}</dd><dt>Tokens</dt><dd>{item.total.tokens}</dd></dl>
         <h4>Agent models</h4><ul>{item.snapshot?.agents.map(agent => <li key={agent.id}>{agent.name} <span>{agent.model}</span></li>)}</ul>
-        <h4>Outcome</h4><pre>{JSON.stringify(item.outcome?.results || {}, null, 2)}</pre>
+        <h4>Outcome</h4><Readout values={item.outcome?.results} labels={item.names}/>
         <Button icon="list" onClick={() => {setCompare(null); open(selected[index]);}}>Open transcript</Button>
       </section>)}</div>
     </Modal>}

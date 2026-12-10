@@ -39,12 +39,12 @@ function wires(context, nodes, links, selection) {
     context.beginPath();
     context.moveTo(x1, y1);
     context.bezierCurveTo(x1 + bend, y1, x2 + (sameColumn ? bend : -bend), y2, x2, y2);
-    context.strokeStyle = active ? '#8a71db' : '#b5adcb';
+    context.strokeStyle = active ? '#bb98ff' : '#70678b';
     context.lineWidth = active ? 1.7 : 1.2;
     context.stroke();
     context.beginPath();
     context.arc(x2, y2, active ? 3.2 : 2.5, 0, Math.PI * 2);
-    context.fillStyle = active ? '#7855ce' : '#a79abb';
+    context.fillStyle = active ? '#cbb0ff' : '#8b7da9';
     context.fill();
   }
 }

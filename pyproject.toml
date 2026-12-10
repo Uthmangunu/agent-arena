@@ -18,9 +18,5 @@ arena = "agent_arena.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["agent_arena"]
 
-[tool.hatch.build.targets.wheel.force-include]
-"agent_arena/templates" = "agent_arena/templates"
-"agent_arena/web" = "agent_arena/web"
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
